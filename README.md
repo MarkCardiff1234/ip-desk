@@ -2,6 +2,8 @@
 
 Paste a list of IPv4 and IPv6 addresses, preview which ones qualify for a VirusTotal lookup, and export the results as CSV. The table shows engine verdicts, network owner, country and links to individual reports.
 
+![IP Desk preview showing three public IPs ready for lookup and one private address skipped](docs/ip-desk.png)
+
 **Try the preview without a key.** You only need a VirusTotal API key when you click **Check IPs**. Docker runs the Python server, so you don't need to install Python.
 
 ## Quick start
