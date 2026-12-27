@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IP Desk · Reputation checker</title>
+<style>
+:root{color-scheme:dark;--mint:#54f5bd;--line:#223741;--mono:Consolas,"Courier New",monospace}
+*{box-sizing:border-box}
+body{margin:0;color:#e9f4f7;background:radial-gradient(ellipse at 75% 0%,#0a292c88,transparent 55%),linear-gradient(#14263355 1px,transparent 1px),linear-gradient(90deg,#14263355 1px,transparent 1px),#060d13;background-size:auto,44px 44px,44px 44px,auto;font:15px system-ui;min-height:100vh}
+main,nav{width:min(1120px,93%);margin:auto}
+header{background:#080f16;border-bottom:1px solid var(--line)}
+nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{min-height:70px;font:bold 21px var(--mono);letter-spacing:1px}
+svg{width:35px}#key{margin-left:auto;font:13px var(--mono);letter-spacing:0;color:var(--mint)}
+#key:before{content:'● ';text-shadow:0 0 10px currentColor}
+.hero{position:relative;padding:38px 0 30px;overflow:hidden}
+.hero strong{font:12px var(--mono);letter-spacing:2px;color:var(--mint)}
+canvas{position:absolute;right:0;top:0;width:360px;height:190px;pointer-events:none}
+h1{font-size:clamp(29px,4.2vw,49px);letter-spacing:-.05em;margin:8px 0}
+h1 span{color:var(--mint)}
+p,small,#note,#empty{color:#9eb3c0}p{margin:0;line-height:1.55}
+section{background:#0d1822;border:1px solid var(--line);border-radius:10px;margin-bottom:22px;box-shadow:0 12px 30px #0002;overflow:hidden}
+.pad{padding:21px 24px}h2,label{font-size:17px;font-weight:600;margin:0 auto 0 0}
+label:before,h2:before{font:bold 17px var(--mono);color:var(--mint);margin-right:12px;content:'>_'}
+h2:before{content:'≡'}
+textarea{width:100%;margin:16px 0;padding:16px;resize:vertical;border:1px solid #2a4350;border-radius:6px;background:#060e15;color:#a0ffda;font:15px/1.6 var(--mono);caret-color:var(--mint)}
+textarea::placeholder{color:#7992a3}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button{border:1px solid #345060;background:#142532;color:#d4e5ed;padding:11px 18px;font:600 14px system-ui;border-radius:6px;cursor:pointer}
+button:hover:enabled{border-color:var(--mint);filter:brightness(1.12)}
+#run{background:var(--mint);color:#04211e;border-color:transparent;min-width:130px}
+#run:after{content:' →'}button:disabled{opacity:.62;cursor:default}
+#note{margin-right:auto}small,#note,#empty,table{font:13px var(--mono)}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
+th,td{padding:15px;border-top:1px solid var(--line)}
+th{background:#101f2a;font:12px var(--mono);text-transform:uppercase;letter-spacing:.6px;color:#a7bfce}
+tbody tr:hover{background:#152833}a{color:var(--mint)}.flag{color:#ff778e;font-weight:bold}
+#empty{text-align:center;padding:40px}#empty:before{content:'[ • • • ]';display:block;color:var(--mint);margin-bottom:12px}
+#count{background:#153633;color:var(--mint);padding:3px 9px;border-radius:5px}
+main>p{font-size:13px;padding-bottom:24px}
+@media(max-width:980px){canvas{display:none}}
+@media(max-width:600px){.pad{padding:16px}#note{width:100%}#key{font-size:11px}nav{gap:6px;font-size:16px}.hero{padding:24px 0}#run{flex:1}}
+</style>
+<header><nav><svg viewBox="0 0 36 36" fill="none" stroke="#76e3cd" stroke-width="2.5"><path d="M18 2 32 7V17Q31 28 18 34 5 28 4 17V7Z"/><circle cx="16" cy="15" r="5"/><path d="m20 19 6 6"/></svg><b>IP Desk</b><span id="key">Checking configuration…</span></nav></header>
+<main><div class="hero"><canvas width="720" height="380" aria-hidden="true"></canvas><strong>// THREAT INTELLIGENCE</strong><h1>IP reputation <span>checker</span></h1>
+<p>Check public IPs against VirusTotal. Private and reserved addresses stay local.</p></div>
+<section class="pad"><div class="line"><label for="ips">IP addresses</label><small>IPv4 and IPv6 · Up to 500</small></div>
+<textarea id="ips" rows="5" spellcheck="false" placeholder="Paste addresses separated by new lines, commas or spaces"></textarea>
+<div class="line"><span id="note" role="status">Duplicates are removed automatically.</span><button id="clear">Clear</button><button id="run" disabled>Check IPs</button></div></section>
+<section><div class="line pad"><h2>Results <small id="count">0</small></h2><button id="save" disabled>↓ Export CSV</button></div>
+<div class="scroll"><table><thead><tr id="head"></tr></thead><tbody></tbody></table></div>
+<div id="empty">Paste IPs above to preview your batch.</div></section>
+<p>Counts show how many engines returned each verdict. Select a checked IP to open its VirusTotal report.</p></main>
+<script>
+const ctx=document.querySelector('canvas').getContext('2d')
+ctx.scale(2,2)
+const points=[]
+for(let lat=-1.52;lat<1.56;lat+=.085){
+ for(let lon=0;lon<Math.PI*2;lon+=.085/Math.cos(lat)){
+  const x=Math.cos(lat)*Math.sin(lon),y=Math.sin(lat),z=Math.cos(lat)*Math.cos(lon)
+  if(z<0)continue
+  const u=206+82*x+38*y,v=96-38*x+82*y
+  ctx.fillStyle='rgba(84,245,189,'+(.22+.55*z)+')'
+  ctx.fillRect(u,v,1.6,1.6)
+  points.push([u,v])
+ }
+}
+for(const [i,j] of [[121,375],[375,606],[606,271],[271,121],[271,494],[494,725],[725,606]]){
+ const [x,y]=points[i],[u,v]=points[j]
+ ctx.strokeStyle='#54f5bd88';ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo((x+u)/2+22,(y+v)/2-24,u,v);ctx.stroke()
+ ctx.fillStyle='#b1ffed';ctx.shadowColor='#36ffbc';ctx.shadowBlur=14
+ ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0
+}
+const $=id=>document.getElementById(id), input=$('ips'), run=$('run'), note=$('note'), body=document.querySelector('tbody')
+const fields=['ip','status','malicious','suspicious','harmless','undetected','country','network']
+for(const title of ['IP address','Status','Malicious','Suspicious','Harmless','Undetected','Country','Network']){
+ const th=document.createElement('th');th.textContent=title;$('head').append(th)
+}
+let rows=[], configured=false, version=0, busy=false, timer, controller
+function draw(row,tr){
+ tr.replaceChildren()
+ for(const f of fields){
+  const cell=tr.insertCell()
+  cell.textContent=row[f]??'—'
+  if(f==='malicious'&&row[f]>0)cell.className='flag'
+  if(f==='ip'&&row.status==='Complete'){
+   const a=document.createElement('a');a.textContent=row.ip;a.href='https://www.virustotal.com/gui/ip-address/'+row.ip
+   a.target='_blank';a.rel='noreferrer';cell.replaceChildren(a)
+  }
+ }
+}
+function render(){
+ body.replaceChildren();rows.forEach(r=>draw(r,body.insertRow()))
+ $('count').textContent=rows.length;$('empty').hidden=!!rows.length;$('save').disabled=!rows.length
+ run.disabled=!configured||!rows.some(r=>r.status==='Ready')
+}
+async function post(path,value,signal){
+ const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal})
+ const data=await res.json();if(!res.ok)throw Error(data.error);return data
+}
+input.oninput=()=>{
+ const id=++version;clearTimeout(timer);rows=[];render()
+ note.textContent='Duplicates are removed automatically.'
+ if(!input.value.trim())return
+ timer=setTimeout(async()=>{
+  try{
+   const data=await post('/preview',input.value)
+   if(version!==id)return
+   rows=data;render()
+   const n=rows.filter(r=>r.status==='Ready').length
+   note.textContent=n+' public · '+(rows.length-n)+' skipped'
+  }catch(e){if(version===id)note.textContent=e.message}
+ },200)
+}
+$('clear').onclick=()=>{input.value='';input.oninput();input.focus()}
+fetch('/config').then(r=>r.json()).then(c=>{
+ configured=c.configured;$('key').textContent=configured?'VirusTotal · '+c.rpm+' requests/min':'Set VT_API_KEY in .env to enable checks';render()
+}).catch(()=>{$('key').textContent='Server unavailable'})
+run.onclick=async()=>{
+ if(busy){controller.abort();return}
+ busy=input.disabled=$('clear').disabled=true;run.textContent='Stop'
+ controller=new AbortController();const signal=controller.signal
+ const pending=rows.filter(r=>r.status==='Ready')
+ let done=0, reason=''
+ for(const row of pending){
+  const tr=body.rows[rows.indexOf(row)]
+  row.status='Checking';draw(row,tr)
+  try{
+   while(true){
+    note.textContent='Checking '+(done+1)+' of '+pending.length
+    const result=await post('/lookup',row.ip,signal)
+    if(!result.wait){
+     Object.assign(row,result);done++;if(result.stop)reason=result.status
+     break
+    }
+    note.textContent=done+' of '+pending.length+' processed · Next request in '+Math.ceil(result.wait)+'s'
+    await new Promise(resolve=>{
+     const finish=()=>{clearTimeout(t);signal.removeEventListener('abort',finish);resolve()}
+     const t=setTimeout(finish,result.wait*1000);signal.addEventListener('abort',finish)
+    })
+    signal.throwIfAborted()
+   }
+  }catch(e){reason=signal.aborted?'Stopped':'Connection error';row.status='Ready'}
+  draw(row,tr);if(reason)break
+ }
+ busy=input.disabled=$('clear').disabled=false;run.textContent='Check IPs';render()
+ note.textContent=(reason?reason+' · ':'')+done+' of '+pending.length+' processed'
+}
+$('save').onclick=()=>{
+ const quote=v=>'"'+String(v??'').replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"'
+ const csv=[fields,...rows.map(r=>fields.map(f=>quote(r[f])))].map(r=>r.join(',')).join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
+ a.download='ip-results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+</script></html>
